@@ -146,6 +146,9 @@
     "sensor": {
       "last_event": {
         "name": "Last event"
+      },
+      "last_problem": {
+        "name": "Last problem"
       }
     }
   },

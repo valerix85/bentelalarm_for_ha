@@ -205,4 +205,9 @@ The repository is English-only (code, comments, docs); Italian is used only in
   answer or the 0502 error code. Read-only. Whether Absoluta / ABS-IP implements the SMS commands (0103/0104/0105/
   0111) is UNKNOWN: they are not in the Usage Guide, and two debug logs from an Absoluta 16 showed no 0111 pushed by
   the panel. The 4103 payload is not parsed on purpose until a real answer has been seen. Delete (0105) is not built.
-
+- Last problem sensor (0.3.45, issue #17): `BentelLastProblem` in `sensor.py` (RestoreEntity) keeps the newest
+  documented event of class 1 alarm / 2 tamper / 3 fault, restores included, from `client.last_events` (window of the
+  latest records only, so older ones are kept in the entity: `recent` attribute, 10 items, restored after a restart;
+  items are identified by event id + timestamp + where + who). Not filtered by `last_event_ignore`. Unavailable while
+  disconnected like the other entities. Verified on a real panel: the log of an unplugged ABS-IP cable (Absoluta 16)
+  holds "IP Net. fail" 0x305E and "Restore: IP Net. fail" 0x385E, both class 3, read right after the reconnection.

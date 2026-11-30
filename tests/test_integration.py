@@ -348,8 +348,11 @@ async def test_new_features(hass: HomeAssistant, panel: FakePanel) -> None:
     assert registry.async_get(old.entity_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
 
     # last event sensor (Italian text)
-    sensors = [s for s in hass.states.async_all("sensor")]
+    sensors = [s for s in hass.states.async_all("sensor") if s.entity_id.endswith("ultimo_evento")]
     assert len(sensors) == 1 and sensors[0].state == "Inser. eseguito"
+    # "Last problem": nothing yet (no alarm, tamper or fault in the log)
+    problem = next(s for s in hass.states.async_all("sensor") if s.entity_id.endswith("ultimo_problema"))
+    assert problem.state == "unknown"
 
     # log events are fired on the bus
     fired = []
@@ -533,7 +536,7 @@ async def test_last_event_ignore_option(hass: HomeAssistant, panel: FakePanel) -
     await hass.async_block_till_done()
     sensor = next(
         e for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-        if e.domain == "sensor"
+        if e.domain == "sensor" and e.unique_id.endswith("_last_event")
     )
     assert hass.states.get(sensor.entity_id).state.startswith("Zone alarm")
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -550,10 +553,102 @@ async def test_last_event_ignore_option(hass: HomeAssistant, panel: FakePanel) -
     await hass.async_block_till_done()
     sensor2 = next(
         e for e in er.async_entries_for_config_entry(er.async_get(hass), entry2.entry_id)
-        if e.domain == "sensor"
+        if e.domain == "sensor" and e.unique_id.endswith("_last_event")
     )
     assert hass.states.get(sensor2.entity_id).state == "date/time change"
     assert await hass.config_entries.async_unload(entry2.entry_id)
+
+
+async def test_last_problem_sensor(hass: HomeAssistant, panel: FakePanel) -> None:
+    """Issue #17: "Last problem" keeps the last alarm / tamper / fault (restores too) and
+    is not replaced by normal events; it is restored after a restart."""
+    panel.log_event(0x305E)  # fault: IP network failure
+    panel.log_event(0x0023)  # date/time change (normal event)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="00:03:4f:06:00:03",
+        data={CONF_HOST: "127.0.0.1", CONF_PORT: panel.port, CONF_PIN: "1234"},
+        options={"poll_interval": 2},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    reg = er.async_get(hass)
+    entries = er.async_entries_for_config_entry(reg, entry.entry_id)
+    problem_id = next(e.entity_id for e in entries if e.unique_id.endswith("_last_problem"))
+    event_id = next(e.entity_id for e in entries if e.unique_id.endswith("_last_event"))
+
+    state = hass.states.get(problem_id)
+    assert state.state == "IP Net. fail"
+    assert state.attributes["class"] == 3 and state.attributes["restore"] is False
+    assert state.attributes["event_id"] == "0x305E"
+    assert hass.states.get(event_id).state == "date/time change"
+
+    # normal events do not replace it
+    panel.log_event(0x0023)
+    await entry.runtime_data.check_events()
+    await hass.async_block_till_done()
+    assert hass.states.get(problem_id).state == "IP Net. fail"
+
+    # a zone alarm replaces it, the restore of the fault is a problem record too
+    panel.log_event(0x1007, who=2)
+    await entry.runtime_data.check_events()
+    await hass.async_block_till_done()
+    state = hass.states.get(problem_id)
+    assert state.state.startswith("Zone alarm") and state.attributes["class"] == 1
+    panel.log_event(0x385E)
+    await entry.runtime_data.check_events()
+    await hass.async_block_till_done()
+    state = hass.states.get(problem_id)
+    assert state.state == "Restore: IP Net. fail" and state.attributes["restore"] is True
+    assert [r["event_id"] for r in state.attributes["recent"]] == ["0x385E", "0x1007", "0x305E"]
+
+    # more than the window of 5 normal records: still remembered
+    for _ in range(8):
+        panel.log_event(0x0023)
+    await entry.runtime_data.check_events()
+    await hass.async_block_till_done()
+    assert hass.states.get(problem_id).state == "Restore: IP Net. fail"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_last_problem_restored(hass: HomeAssistant, panel: FakePanel) -> None:
+    """The last problem is kept across a restart even if the log no longer shows it."""
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="00:03:4f:06:00:03",
+        data={CONF_HOST: "127.0.0.1", CONF_PORT: panel.port, CONF_PIN: "1234"},
+        options={"poll_interval": 2},
+    )
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    reg_entry = reg.async_get_or_create(
+        "sensor", DOMAIN, "00:03:4f:06:00:03_last_problem", config_entry=entry,
+        suggested_object_id="bentel_last_problem",
+    )
+    saved = {
+        "text": "Zone tamper",
+        "timestamp": "2026-11-30T13:22:10+01:00",
+        "event_id": "0x2005",
+        "class": 2,
+        "restore": False,
+        "zone": 3,
+        "partitions": ["1"],
+        "where": 0,
+        "who": 2,
+    }
+    mock_restore_cache(
+        hass, [State(reg_entry.entity_id, "Zone tamper", {**saved, "recent": [saved, "garbage"]})]
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    state = hass.states.get(reg_entry.entity_id)
+    assert state.state == "Zone tamper"
+    assert state.attributes["class"] == 2 and len(state.attributes["recent"]) == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_sms_preview_service(hass: HomeAssistant, panel: FakePanel) -> None:
