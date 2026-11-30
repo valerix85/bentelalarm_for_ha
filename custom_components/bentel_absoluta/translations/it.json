@@ -149,6 +149,9 @@
       },
       "last_problem": {
         "name": "Ultimo problema"
+      },
+      "active_problems": {
+        "name": "Problemi attuali"
       }
     }
   },

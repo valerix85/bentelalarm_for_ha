@@ -143,6 +143,9 @@
       },
       "last_problem": {
         "name": "Last problem"
+      },
+      "active_problems": {
+        "name": "Active problems"
       }
     }
   },

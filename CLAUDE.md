@@ -211,3 +211,14 @@ The repository is English-only (code, comments, docs); Italian is used only in
   items are identified by event id + timestamp + where + who). Not filtered by `last_event_ignore`. Unavailable while
   disconnected like the other entities. Verified on a real panel: the log of an unplugged ABS-IP cable (Absoluta 16)
   holds "IP Net. fail" 0x305E and "Restore: IP Net. fail" 0x385E, both class 3, read right after the reconnection.
+- Active problems sensor (0.3.46, issue #17): `BentelActiveProblems` shows `client.active_troubles`, built from the 0823
+  "Trouble Detail" notifications: `<device type var> <trouble type var> <device number var> <status>` with status 0 restore
+  (removes), 1 trouble, 2 in memory; several entries per frame are possible. Verified on an Absoluta 16 (debug log 30 Nov):
+  at login the panel sends the present ones (`08 23 01 f2 01 22 00 02` = IP communicator / communications trouble,
+  in memory) and ~3 s after the reset (0912 0x0C "Clear all") the matching restore (`... 00 00`); the 0812 partition
+  status bytes stayed `02 00 00` the whole time, so the "Troubles" binary sensor does NOT see this kind of trouble.
+  The set is cleared at every connect (`_reset_session`) and rebuilt from the login notifications: that active troubles
+  (status 1) are repeated at login is assumed from the Usage Guide example, only status 2 was seen. Names in
+  `itv2/troubles.py` from Appendix D/E of R2.03 and the Usage Guide; codes not in the tables are shown as hex. The
+  0800 -> 0822 "System Trouble Status" request is not used (support by Absoluta unknown). The reset also logs class 0
+  records 0x0C "Alarm reset", 0x4F "Faults cleared", 0x50 "Tampers cleared".

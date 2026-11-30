@@ -1187,3 +1187,26 @@ def test_ignorable_event_categories():
     assert not queued.ignored_by(["receipts", "phone"])
     assert not alarm.ignored_by(list(ev.IGNORABLE_EVENTS))
     assert not receipt.ignored_by([]) and not receipt.ignored_by(["unknown"])
+
+
+def test_describe_trouble() -> None:
+    from itv2.troubles import describe_trouble
+
+    assert describe_trouble(0xF2, 0x22, None, False) == "IP communicator: Communications trouble"
+    assert describe_trouble(0xF2, 0x22, 0, True) == "Comunicatore IP: Guasto comunicazioni"
+    assert describe_trouble(0x14, 0x86, 2, False) == "Power supply 2: Module low battery"
+    # codes that are not in the tables are shown as numbers, never guessed
+    assert describe_trouble(0x77, 0xEE, None, False) == "Device 0x77: Trouble 0xEE"
+    assert describe_trouble(0x77, 0xEE, None, True) == "Dispositivo 0x77: Guasto 0xEE"
+
+
+def test_active_troubles_rebuilt_at_every_session() -> None:
+    """The panel notifies the troubles present at login, so a new session starts empty."""
+    client = AbsolutaClient("127.0.0.1", "1234", 3064)
+    client.active_troubles[(0xF2, 0x22, 0)] = "memory"
+    client._handle_troubles(bytes.fromhex("01 14 01 86 01 02 01"))
+    assert client.active_troubles == {(0xF2, 0x22, 0): "memory", (0x14, 0x86, 2): "trouble"}
+    client._handle_troubles(bytes.fromhex("01 f2 01 22 00 00"))
+    assert client.active_troubles == {(0x14, 0x86, 2): "trouble"}
+    client._reset_session()
+    assert client.active_troubles == {}

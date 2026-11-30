@@ -308,6 +308,10 @@ class AbsolutaClient:
         self._events_due = True
         self._last_events_check = 0.0
         self.invalid_zone_reasons: dict[int, str] = {}
+        # Troubles reported by the panel (0823), (device type, trouble type, device
+        # number) -> "trouble" / "memory". Rebuilt at every login: the ABS-IP notifies
+        # the present ones then, and a restore (status 0) removes one.
+        self.active_troubles: dict[tuple[int, int, int], str] = {}
 
         # Listeners
         self._listeners: list[Callable[[], None]] = []
@@ -499,6 +503,7 @@ class AbsolutaClient:
         self._status_timeouts.clear()
         self.exit_delay.clear()
         self.entry_delay.clear()
+        self.active_troubles.clear()
 
     async def _close_transport(self) -> None:
         if self._read_task and self._read_task is not asyncio.current_task():
@@ -955,6 +960,7 @@ class AbsolutaClient:
         elif cmd == Cmd.TROUBLE_DETAIL_NOTIFICATION:
             self._events_due = True
             self._handle_troubles(p)
+            self._notify()
             self.request_refresh()
         elif cmd == Cmd.ARMING_PRE_ALERT:
             part, off = msg.read_var(p, 0)
@@ -1007,6 +1013,11 @@ class AbsolutaClient:
             number, off = msg.read_var(p, off)
             status = p[off]
             off += 1
+            key = (dev_type or 0, trouble or 0, number or 0)
+            if status == 0:
+                self.active_troubles.pop(key, None)
+            elif status in (1, 2):
+                self.active_troubles[key] = "trouble" if status == 1 else "memory"
             self._event(
                 "trouble",
                 {

@@ -1,4 +1,4 @@
-"""Sensors: last event and last problem of the panel log."""
+"""Sensors: last event, last problem and active problems of the panel."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from homeassistant.util import dt as dt_util
 from . import BentelConfigEntry
 from .const import CONF_LAST_EVENT_IGNORE, DEFAULT_LAST_EVENT_IGNORE
 from .entity import BentelEntity
+from .itv2.troubles import describe_trouble
 
 
 async def async_setup_entry(
@@ -19,7 +20,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     italian = hass.config.language.startswith("it")
-    async_add_entities([BentelLastEvent(entry, italian), BentelLastProblem(entry, italian)])
+    async_add_entities(
+        [
+            BentelLastEvent(entry, italian),
+            BentelLastProblem(entry, italian),
+            BentelActiveProblems(entry, italian),
+        ]
+    )
 
 
 # Event classes of the panel log that are problems: 1 alarm, 2 tamper, 3 fault.
@@ -166,3 +173,46 @@ class BentelLastProblem(BentelEntity, SensorEntity, RestoreEntity):
         attrs = {k: v for k, v in self._history[0].items() if k != "text"}
         attrs["recent"] = [dict(item) for item in self._history]
         return attrs
+
+
+class BentelActiveProblems(BentelEntity, SensorEntity):
+    """Troubles the panel reports right now (0823 Trouble Detail notifications).
+
+    "OK" when there are none. A restore (also the one the panel sends after a reset
+    of alarms / faults / tampers) removes the trouble. Troubles of this kind are not
+    in the partition status bits, so the "Troubles" binary sensor does not see them.
+    """
+
+    _attr_translation_key = "active_problems"
+    _attr_icon = "mdi:alert-outline"
+
+    def __init__(self, entry: BentelConfigEntry, italian: bool) -> None:
+        super().__init__(entry, "active_problems")
+        self._italian = italian
+
+    def _items(self) -> list[dict]:
+        items = []
+        for (dev, trouble, number), status in sorted(self.client.active_troubles.items()):
+            text = describe_trouble(dev, trouble, number, self._italian)
+            if status == "memory":
+                text += " (in memoria)" if self._italian else " (in memory)"
+            items.append(
+                {
+                    "text": text,
+                    "device_type": dev,
+                    "trouble_type": trouble,
+                    "device_number": number or None,
+                    "status": status,
+                }
+            )
+        return items
+
+    @property
+    def native_value(self) -> str:
+        items = self._items()
+        return "; ".join(i["text"] for i in items)[:255] if items else "OK"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        items = self._items()
+        return {"count": len(items), "problems": items}

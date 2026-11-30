@@ -612,6 +612,52 @@ async def test_last_problem_sensor(hass: HomeAssistant, panel: FakePanel) -> Non
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_active_problems_sensor(hass: HomeAssistant, panel: FakePanel) -> None:
+    """Issue #17: "Active problems" follows the 0823 trouble notifications (restore removes)."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="00:03:4f:06:00:03",
+        data={CONF_HOST: "127.0.0.1", CONF_PORT: panel.port, CONF_PIN: "1234"},
+        options={"poll_interval": 2},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = next(
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.unique_id.endswith("_active_problems")
+    )
+    assert hass.states.get(entity_id).state == "OK"
+    assert hass.states.get(entity_id).attributes["count"] == 0
+
+    async def notify(payload: str, expected) -> None:
+        panel._send(cmd_bytes(Cmd.TROUBLE_DETAIL_NOTIFICATION) + bytes.fromhex(payload))
+        for _ in range(40):
+            await asyncio.sleep(0.05)
+            if expected(hass.states.get(entity_id)):
+                break
+        await hass.async_block_till_done()
+
+    # IP communicator, communications trouble, in memory (as seen on an Absoluta 16)
+    await notify("01 f2 01 22 00 02", lambda s: s.state != "OK")
+    state = hass.states.get(entity_id)
+    assert state.state == "IP communicator: Communications trouble (in memory)"
+    assert state.attributes["count"] == 1
+    assert state.attributes["problems"][0]["status"] == "memory"
+    # a second, active trouble (power supply 2, module low battery)
+    await notify("01 14 01 86 01 02 01", lambda s: s.attributes["count"] == 2)
+    state = hass.states.get(entity_id)
+    assert state.attributes["count"] == 2
+    assert "Power supply 2: Module low battery" in state.state
+    # restores (status 0) remove them, also the one sent after a reset
+    await notify("01 f2 01 22 00 00", lambda s: s.attributes["count"] == 1)
+    assert hass.states.get(entity_id).state == "Power supply 2: Module low battery"
+    await notify("01 14 01 86 01 02 00", lambda s: s.state == "OK")
+    assert hass.states.get(entity_id).state == "OK"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_last_problem_restored(hass: HomeAssistant, panel: FakePanel) -> None:
     """The last problem is kept across a restart even if the log no longer shows it."""
     from homeassistant.core import State
