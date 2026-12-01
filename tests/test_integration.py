@@ -26,6 +26,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa
 
 from custom_components.bentel_absoluta.const import CONF_PIN, DOMAIN  # noqa: E402
 from custom_components.bentel_absoluta.itv2.const import ArmMode, Cmd  # noqa: E402
+from custom_components.bentel_absoluta.itv2.messages import PartitionStatus, ZoneStatus  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -265,6 +266,51 @@ async def test_global_panel_arming_attributes(hass: HomeAssistant, panel: FakePa
         names.get(first, str(first)): "home_assistant",
         names.get(second, str(second)): "panel",
     }
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_global_panel_alarm_attributes(hass: HomeAssistant, panel: FakePanel) -> None:
+    """The all-partitions entity names the partitions and zones with an alarm or alarm memory."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="00:03:4f:06:00:03",
+        data={CONF_HOST: "127.0.0.1", CONF_PORT: panel.port, CONF_PIN: "1234"},
+        options={"poll_interval": 2},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    glob = "alarm_control_panel.bentel_absoluta_42_all_partitions"
+    client = entry.runtime_data
+    attrs = hass.states.get(glob).attributes
+    assert attrs["alarm_partitions"] == []
+    assert attrs["alarm_zones"] == []
+
+    part = sorted(client.user_partitions)[0]
+    client.zones[2] = ZoneStatus(0x40)  # alarm in memory
+    client.zones[5] = ZoneStatus(0x20)  # alarm in progress
+    client.partitions[part] = PartitionStatus(bytes([0x02, 0x10, 0x00]))  # alarm memory
+    client._notify()
+    await hass.async_block_till_done()
+    attrs = hass.states.get(glob).attributes
+    names = client.partition_labels
+    assert attrs["alarm_partitions"] == [names.get(part, str(part))]
+    assert attrs["alarm_zones"] == [
+        client.zone_labels.get(2, "2"),
+        client.zone_labels.get(5, "5"),
+    ]
+
+    # after "clear alarm memory" both lists are empty again
+    client.zones[2] = ZoneStatus(0)
+    client.zones[5] = ZoneStatus(0)
+    client.partitions[part] = PartitionStatus(bytes([0x02, 0x00, 0x00]))
+    client._notify()
+    await hass.async_block_till_done()
+    attrs = hass.states.get(glob).attributes
+    assert attrs["alarm_partitions"] == []
+    assert attrs["alarm_zones"] == []
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

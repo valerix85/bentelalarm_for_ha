@@ -222,3 +222,6 @@ The repository is English-only (code, comments, docs); Italian is used only in
   `itv2/troubles.py` from Appendix D/E of R2.03 and the Usage Guide; codes not in the tables are shown as hex. The
   0800 -> 0822 "System Trouble Status" request is not used (support by Absoluta unknown). The reset also logs class 0
   records 0x0C "Alarm reset", 0x4F "Faults cleared", 0x50 "Tampers cleared".
+- Alarm attributes (0.3.47, issue #17): `BentelGlobal` exposes `alarm_partitions` (state triggered or 0812 byte2 bit4
+  alarm memory) and `alarm_zones` (0811 bit 0x20 alarm or 0x40 alarm memory), names via the label maps. Only checked
+  with the fake panel: no log with a real alarm yet, so how the panel reports a zone after the alarm ended is unverified.

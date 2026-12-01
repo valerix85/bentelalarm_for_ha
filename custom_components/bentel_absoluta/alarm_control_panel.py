@@ -298,6 +298,18 @@ class BentelGlobal(BentelPartition):
                 name(p, str(p)) for p, s in states.items() if s == AlarmControlPanelState.ARMING
             ],
             "armed_partitions": [name(p, str(p)) for p, s in states.items() if s in _ARMED],
+            # partitions / zones with an alarm in progress or kept in the alarm memory
+            "alarm_partitions": [
+                name(p, str(p))
+                for p, s in states.items()
+                if s == AlarmControlPanelState.TRIGGERED
+                or (st := self.client.partitions.get(p)) is not None and st.alarm_in_memory
+            ],
+            "alarm_zones": [
+                self.client.zone_labels.get(z, str(z))
+                for z, zs in sorted(self.client.zones.items())
+                if zs.alarm or zs.alarm_in_memory
+            ],
             "disarmed_partitions": [
                 name(p, str(p)) for p, s in states.items() if s == AlarmControlPanelState.DISARMED
             ],
