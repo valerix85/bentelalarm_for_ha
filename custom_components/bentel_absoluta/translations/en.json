@@ -139,6 +139,9 @@
       "clear_all": {
         "name": "Clear alarms, faults and tampers"
       },
+      "clear_call_queue": {
+        "name": "Clear call queue"
+      },
       "sync_time": {
         "name": "Sync panel clock"
       }

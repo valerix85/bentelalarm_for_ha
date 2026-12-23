@@ -1,4 +1,4 @@
-"""Buttons: remote commands, customised arming modes A-D, clear memory."""
+"""Buttons: remote commands, customised arming modes A-D, clear memory and calls."""
 
 from __future__ import annotations
 
@@ -112,6 +112,15 @@ async def async_setup_entry(
             "clear_all",
             lambda c: c.user_activity(UserActivity.CLEAR_ALL),
             translation_key="clear_all",
+            category=EntityCategory.CONFIG,
+        )
+    )
+    entities.append(
+        BentelButton(
+            entry,
+            "clear_call_queue",
+            lambda c: c.user_activity(UserActivity.CLEAR_CALL_QUEUE),
+            translation_key="clear_call_queue",
             category=EntityCategory.CONFIG,
         )
     )

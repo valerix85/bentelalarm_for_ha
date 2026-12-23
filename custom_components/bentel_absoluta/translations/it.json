@@ -139,6 +139,9 @@
       "clear_all": {
         "name": "Cancella allarmi, guasti e sabotaggi"
       },
+      "clear_call_queue": {
+        "name": "Cancella coda chiamate"
+      },
       "sync_time": {
         "name": "Sincronizza orologio"
       }

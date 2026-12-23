@@ -16,7 +16,7 @@ fully local, no cloud account, no MQTT bridge, no extra hardware.
 - **Zone bypass** switches
 - **Programmable outputs**, **remote commands** and **arming modes A–D**
 - **Troubles** sensor and **Last event** sensor from the panel event log
-- Buttons to **sync the panel clock** and **clear alarm memory** or alarms/faults/tampers
+- Buttons to **sync the panel clock**, **clear alarm memory** or alarms/faults/tampers, and **clear the call queue**
 - **Events** for automations (arming, troubles, event log…)
 - Partition, zone, output and arming mode **names are read from the panel**
 - English and Italian UI, diagnostics download (PIN redacted)
@@ -118,7 +118,7 @@ Available from the integration's **Configure** button:
 | **Last problem** (sensor) | Latest alarm, tamper or fault of the panel event log (restores included, e.g. *IP Net. fail* / *Restore: IP Net. fail*), with `class`, `restore`, `zone`, `partitions` and the last 10 problems in `recent`. Normal events (arming, receipts, date/time...) never replace it and it is remembered across Home Assistant restarts. *Unknown* until the first problem is seen. Read from the event log, so it shows what the log records; for "is there a problem right now" use *Troubles*. |
 | **Active problems** (sensor) | The troubles the panel reports right now (from its trouble notifications), named with the panel's own tables, e.g. *IP communicator: Communications trouble (in memory)*; `OK` when there are none, and a trouble disappears when the panel restores it, also after *Clear alarms, faults and tampers*. Attributes: `count` and `problems` (device, trouble type, number, status `trouble` / `memory`). Troubles of this kind (communicator, modules, power supply...) are not in the partition status, so *Troubles* does not see them. |
 | **Output** / **Zone bypass** (switch) | Programmable outputs enabled for the user; bypass of each zone (takes a few seconds, see below). |
-| **Remote command**, **Arm mode A–D**, **Clear alarm memory**, **Clear alarms, faults and tampers**, **Sync panel clock** (button) | Each arm mode A–D also has a **(forced)** button, disabled by default: the panel arms even with open zones that can be bypassed, like the Bentel app after its confirmation (otherwise the panel refuses with error 0x01). Each remote command also has a **… OFF** button, disabled by default: it deactivates the command, which is useful when the command keeps an output on (latched action). ITv2 reports no state for remote commands. |
+| **Remote command**, **Arm mode A–D**, **Clear alarm memory**, **Clear alarms, faults and tampers**, **Clear call queue**, **Sync panel clock** (button) | Each arm mode A–D also has a **(forced)** button, disabled by default: the panel arms even with open zones that can be bypassed, like the Bentel app after its confirmation (otherwise the panel refuses with error 0x01). Each remote command also has a **… OFF** button, disabled by default: it deactivates the command, which is useful when the command keeps an output on (latched action). ITv2 reports no state for remote commands. **Clear call queue** asks the panel to drop the pending telephone calls (like *delete calls* on the keypad); not yet confirmed on a real panel. |
 
 Per-partition *troubles* and *ready* sensors are also available, disabled by default.
 

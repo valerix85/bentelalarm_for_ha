@@ -459,6 +459,14 @@ async def test_new_features(hass: HomeAssistant, panel: FakePanel) -> None:
     await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
     assert panel.panel_time is not None
 
+    # clear call queue button: User Activity 0912 type 0x09, partition 0
+    queue = next(
+        s.entity_id for s in hass.states.async_all("button") if "coda_chiamate" in s.entity_id
+    )
+    await hass.services.async_call("button", "press", {"entity_id": queue}, blocking=True)
+    activity = [p for cmd, p in panel.log if cmd == 0x0912][-1]
+    assert activity[-2:] == bytes([0x00, 0x09])
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
